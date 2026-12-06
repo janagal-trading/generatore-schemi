@@ -1,0 +1,6 @@
+streamlit
+ezdxf
+google-genai
+pillow
+pandas
+matplotlib
