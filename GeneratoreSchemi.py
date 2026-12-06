@@ -12,7 +12,6 @@ from datetime import datetime
 st.set_page_config(page_title="Generatore Schemi Elettrici CEI", layout="wide")
 st.title("⚡ Generatore Professionale Schemi Unifilari (CEI 64-8)")
 
-# --- BARRA LATERALE: IMPOSTAZIONI E CARTIGLIO ---
 with st.sidebar:
     st.header("1. Dati Azienda e Cartiglio")
     api_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -26,7 +25,6 @@ with st.sidebar:
     sigla_spd = st.text_input("Sigla SPD", "SPD Tipo 2 - Uc 275V") if spd_attivo else ""
     data_oggi = st.text_input("Data", datetime.today().strftime("%d/%m/%Y"))
 
-# --- FUNZIONE DISEGNO SIMBOLI CEI ---
 def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo="", num_morsetto=""):
     ax.plot([x, x], [y_top, y_top - 10], color="black", lw=1.3)
     ax.plot([x - 4.5, x], [y_top - 10, y_top - 22], color="black", lw=1.6)
@@ -52,7 +50,6 @@ def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo=""
         ax.text(x - 3, y_top - 58, f"X{num_morsetto}", fontsize=6.5, ha="right", va="center")
         ax.text(x + 2.8, y_top - 42, cavo, fontsize=6.8, rotation=90, va="center", color="#333333")
 
-# --- FUNZIONE GENERAZIONE TAVOLA A4/A3 ---
 def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo):
     df = df_linee.copy()
     if "Gruppo" not in df.columns:
@@ -167,7 +164,6 @@ def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo):
     fig.savefig("schema_cei_pronto.pdf", format="pdf", bbox_inches="tight")
     return fig
 
-# --- FUNZIONE EXPORT CAD (.DXF) ---
 def crea_dxf(generale, df_linee):
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
@@ -188,7 +184,6 @@ def crea_dxf(generale, df_linee):
         msp.add_text(str(riga.get('Utenza', '')), dxfattribs={"height": 2.5}).set_placement((x - 10, 88))
     doc.saveas("schema_cei_pronto.dxf")
 
-# --- INTERFACCIA PRINCIPALE ---
 col_sx, col_dx = st.columns([1, 1.4])
 
 with col_sx:
@@ -201,3 +196,6 @@ with col_sx:
             if not api_key:
                 st.error("Chiave API non configurata nei Secrets!")
             else:
+                with st.spinner("Analisi tecnica dello schema in corso..."):
+                    client = genai.Client(api_key=api_key)
+                    prompt = (
