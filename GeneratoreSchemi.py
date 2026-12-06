@@ -198,4 +198,3 @@ with col_sx:
             else:
                 with st.spinner("Analisi tecnica dello schema in corso..."):
                     client = genai.Client(api_key=api_key)
-                    prompt = (
