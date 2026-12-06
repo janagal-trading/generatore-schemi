@@ -6,165 +6,202 @@ import json
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+from matplotlib.offsetbox import OffsetImage, AnnotationBbox
 from datetime import datetime
 
-st.set_page_config(page_title="Generatore Schemi Elettrici PRO", layout="wide")
-st.title("⚡ Da Schizzo su Carta a Schema Elettrico CEI (PDF + CAD)")
+st.set_page_config(page_title="Generatore Schemi Elettrici CEI", layout="wide")
+st.title("⚡ Generatore Professionale Schemi Unifilari (CEI 64-8)")
 
-# --- BARRA LATERALE: DATI CARTIGLIO ---
+# --- BARRA LATERALE: IMPOSTAZIONI E CARTIGLIO ---
 with st.sidebar:
+    st.header("1. Dati Azienda e Cartiglio")
     api_key = st.secrets.get("GEMINI_API_KEY", "")
-    st.divider()
-    st.header("2. Dati Cartiglio")
+    logo_file = st.file_uploader("Carica Logo Ditta (opzionale)", type=["png", "jpg", "jpeg"])
     ditta = st.text_input("Ditta Installatrice", "ElettroImpianti Srl")
+    piva_ditta = st.text_input("P.IVA / Indirizzo Ditta", "Vicenza (VI)")
     cliente = st.text_input("Cliente / Cantiere", "Appartamento Rossi")
-    sistema = st.selectbox("Sistema", ["230V ~ 50Hz (Monofase)", "400V 3N~ 50Hz (Trifase)"])
+    sistema = st.selectbox("Sistema Elettrico", ["230V ~ 50Hz (1P+N)", "400V 3N~ 50Hz (3P+N)"])
+    potenza = st.selectbox("Potenza Contrattuale", ["3 kW", "4,5 kW", "6 kW", "10 kW", "15 kW", "Altro"])
+    spd_attivo = st.checkbox("Includi Scaricatore SPD Tipo 2", value=True)
+    sigla_spd = st.text_input("Sigla SPD", "SPD Tipo 2 - Uc 275V") if spd_attivo else ""
     data_oggi = st.text_input("Data", datetime.today().strftime("%d/%m/%Y"))
 
+# --- FUNZIONE DISEGNO SIMBOLI CEI ---
+def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo="", num_morsetto=""):
+    # Calata superiore
+    ax.plot([x, x], [y_top, y_top - 10], color="black", lw=1.3)
+    # Contatto mobile
+    ax.plot([x - 4.5, x], [y_top - 10, y_top - 22], color="black", lw=1.6)
+    ax.plot([x - 2, x + 2], [y_top - 10, y_top - 10], color="black", lw=1.3)
 
-# --- FUNZIONE DISEGNO PROFESSIONALE (ANTEPRIMA + PDF) ---
-def crea_schema_pdf_e_anteprima(generale, df_linee):
-    n_linee = max(len(df_linee), 1)
-    larghezza_fig = max(11.69, n_linee * 2.2 + 3)  # Formato A4 orizzontale adattivo
-    fig, ax = plt.subplots(figsize=(larghezza_fig, 8.27))
+    # Sganciatore termico (quadratino) + magnetico (semicerchio)
+    if tipo in ["MT", "MTD", "DG"]:
+        ax.add_patch(patches.Rectangle((x - 5.5, y_top - 18), 3.2, 4, fill=False, lw=1.1, color="black"))
+        arco = patches.Arc((x - 3.9, y_top - 19.5), 3.2, 3, angle=0, theta1=90, theta2=270, lw=1.1, color="black")
+        ax.add_patch(arco)
 
-    x_max = max(280, n_linee * 55 + 60)
-    y_max = 200
+    # Toroide differenziale
+    if tipo in ["ID", "MTD"]:
+        toroide = patches.Ellipse((x, y_top - 28), width=7, height=3.8, fill=False, lw=1.2, color="black")
+        ax.add_patch(toroide)
+        ax.plot([x - 3.5, x - 6.5], [y_top - 28, y_top - 28], color="black", lw=1, ls="--")
+        ax.plot([x - 6.5, x - 6.5], [y_top - 28, y_top - 16], color="black", lw=1, ls="--")
+
+    # Testi componente
+    ax.text(x + 3.5, y_top - 14, sigla, fontsize=8, fontweight="bold", va="center")
+    ax.text(x + 3.5, y_top - 20, desc, fontsize=7.2, va="center", color="#222222")
+
+    # Se è una linea finale verso l'utenza
+    if cavo or num_morsetto:
+        ax.plot([x, x], [y_top - 22, y_top - 58], color="black", lw=1.2)
+        # Morsetto uscita
+        ax.add_patch(patches.Circle((x, y_top - 58), 1.3, fill=True, color="white", ec="black", lw=1.2, zorder=5))
+        ax.text(x - 3, y_top - 58, f"X{num_morsetto}", fontsize=6.5, ha="right", va="center")
+        # Cavo verticale
+        ax.text(x + 2.8, y_top - 42, cavo, fontsize=6.8, rotation=90, va="center", color="#333333")
+
+# --- FUNZIONE GENERAZIONE TAVOLA A4/A3 ---
+def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo):
+    df = df_linee.copy()
+    if "Gruppo" not in df.columns:
+        df["Gruppo"] = "Diff. 1 - ID 25A 30mA Tipo A"
+    df["Gruppo"] = df["Gruppo"].fillna("Diretto").replace("", "Diretto")
+
+    n_linee = max(len(df), 1)
+    passo_x = 52
+    x_max = max(297, n_linee * passo_x + 95)
+    y_max = 210
+
+    fig, ax = plt.subplots(figsize=(x_max / 25.4, y_max / 25.4))
     ax.set_xlim(0, x_max)
     ax.set_ylim(0, y_max)
     ax.axis("off")
 
-    # Squadratura foglio A4
-    ax.add_patch(patches.Rectangle((5, 5), x_max - 10, y_max - 10, fill=False, lw=1.5, color="black"))
+    # Squadratura foglio tecnico
+    ax.add_patch(patches.Rectangle((6, 6), x_max - 12, y_max - 12, fill=False, lw=1.6, color="black"))
+    ax.add_patch(patches.Rectangle((8, 8), x_max - 16, y_max - 16, fill=False, lw=0.6, color="black"))
 
-    # Alimentazione e Generale (DG)
-    x_gen = 35
-    ax.text(x_gen, 182, f"ALIM. {sistema}", fontsize=9, fontweight="bold", ha="center")
-    ax.plot([x_gen, x_gen], [178, 165], color="black", lw=1.5)
-    # Simbolo Sezionatore/Interruttore Generale
-    ax.plot([x_gen - 4, x_gen], [165, 155], color="black", lw=1.5)
-    ax.plot([x_gen - 2, x_gen + 2], [165, 165], color="black", lw=1.2)
-    ax.plot([x_gen, x_gen], [155, 140], color="black", lw=1.5)
-    ax.text(x_gen + 5, 158, f"DG\n{generale}", fontsize=8.5, fontweight="bold")
+    # Intestazione Alimentazione
+    x_gen = 36
+    ax.text(x_gen, 193, f"RETE {sistema}\nP. Contr: {potenza}", fontsize=8, fontweight="bold", ha="center", va="top")
+    ax.plot([x_gen, x_gen], [181, 174], color="black", lw=1.6)
 
-    # Sbarra principale di distribuzione
-    x_fine_sbarra = 45 + (n_linee - 1) * 50 if n_linee > 1 else 65
-    ax.plot([x_gen, x_fine_sbarra], [140, 140], color="black", lw=2)
+    # Dispositivo Generale (DG)
+    disegna_interruttore_cei(ax, x_gen, 174, tipo="DG", sigla="DG", desc=generale)
+    ax.plot([x_gen, x_gen], [152, 142], color="black", lw=1.6)
 
-    # Disegno singole linee con simboli CEI
-    for i, riga in df_linee.iterrows():
-        x = 45 + i * 50
-        interr = str(riga["Interruttore"])
-        utenza = str(riga["Utenza"])
-        cavo = str(riga["Cavo"])
+    # Eventuale Scaricatore SPD
+    if usa_spd:
+        x_spd = x_gen + 38
+        ax.plot([x_gen, x_spd], [147, 147], color="black", lw=1.2)
+        ax.plot([x_spd, x_spd], [147, 141], color="black", lw=1.2)
+        ax.add_patch(patches.Rectangle((x_spd - 4, 131), 8, 10, fill=False, lw=1.2, color="black"))
+        ax.text(x_spd, 136, "SPD", fontsize=6.5, fontweight="bold", ha="center", va="center")
+        ax.text(x_spd + 5.5, 136, testo_spd, fontsize=6.8, va="center")
+        # Simbolo Terra
+        ax.plot([x_spd, x_spd], [131, 125], color="black", lw=1.2)
+        ax.plot([x_spd - 4, x_spd + 4], [125, 125], color="black", lw=1.3)
+        ax.plot([x_spd - 2.5, x_spd + 2.5], [123.3, 123.3], color="black", lw=1.1)
+        ax.plot([x_spd - 1, x_spd + 1], [121.6, 121.6], color="black", lw=1)
 
-        # Calata dalla sbarra
-        ax.plot([x, x], [140, 122], color="black", lw=1.2)
+    # Raggruppamento per Differenziale
+    gruppi_ordinati = list(dict.fromkeys(df["Gruppo"].tolist()))
+    x_corrente = 52
+    y_sbarra_gen = 142
+    y_sbarra_grp = 106
+    punti_sbarra_gen = [x_gen]
+    indice_linea = 1
 
-        # Simbolo Interruttore CEI (contatto mobile)
-        ax.plot([x - 4, x], [122, 110], color="black", lw=1.5)
-        ax.plot([x - 2, x + 2], [122, 122], color="black", lw=1.2)
+    for idx_g, nome_gruppo in enumerate(gruppi_ordinati):
+        sotto_df = df[df["Gruppo"] == nome_gruppo]
+        n_sub = len(sotto_df)
+        x_inizio_grp = x_corrente
+        x_fine_grp = x_corrente + (n_sub - 1) * passo_x
+        x_centro_grp = (x_inizio_grp + x_fine_grp) / 2
 
-        # Quadratino sganciatore termico + semicerchio magnetico
-        ax.add_patch(patches.Rectangle((x - 5.5, 114), 3, 4, fill=False, lw=1, color="black"))
+        punti_sbarra_gen.append(x_centro_grp)
 
-        # Toroide differenziale (se presente MTD o DIFF)
-        if "MTD" in interr.upper() or "DIFF" in interr.upper() or "ID" in interr.upper():
-            toroide = patches.Ellipse((x, 103), width=6, height=3.5, fill=False, lw=1.2, color="black")
-            ax.add_patch(toroide)
+        if nome_gruppo.strip().lower() != "diretto":
+            # Disegna Differenziale di gruppo
+            disegna_interruttore_cei(ax, x_centro_grp, y_sbarra_gen, tipo="ID",
+                                     sigla=f"ID{idx_g+1}", desc=nome_gruppo)
+            ax.plot([x_centro_grp, x_centro_grp], [y_sbarra_gen - 22, y_sbarra_grp], color="black", lw=1.4)
+            # Sbarra di distribuzione del gruppo
+            if n_sub > 1:
+                ax.plot([x_inizio_grp, x_fine_grp], [y_sbarra_grp, y_sbarra_grp], color="black", lw=2)
+        else:
+            # Collegamento diretto dalla sbarra generale
+            for k in range(n_sub):
+                xk = x_inizio_grp + k * passo_x
+                ax.plot([xk, xk], [y_sbarra_gen, y_sbarra_grp], color="black", lw=1.2)
+                punti_sbarra_gen.append(xk)
 
-        # Linea verso l'utenza
-        ax.plot([x, x], [110, 72], color="black", lw=1.2)
-        ax.plot([x - 2, x + 2], [72, 72], color="black", lw=1.5)  # Morsetto uscita
+        # Disegna le singole linee del gruppo
+        for _, riga in sotto_df.iterrows():
+            interr = str(riga.get("Interruttore", "MT 16A"))
+            cavo = str(riga.get("Cavo", "3G2.5"))
+            utenza = str(riga.get("Utenza", f"Linea {indice_linea}"))
+            tipo_int = "MTD" if ("MTD" in interr.upper() or "DIFF" in interr.upper()) else "MT"
 
-        # Testi tecnici
-        ax.text(x + 4, 114, f"F{i + 1}\n{interr}", fontsize=8, fontweight="bold")
-        ax.text(x + 3, 86, cavo, fontsize=7, rotation=90, color="#333333")
-        ax.text(x, 62, utenza, fontsize=8.5, fontweight="bold", ha="center",
-                bbox=dict(boxstyle="round,pad=0.3", facecolor="#f4f4f4", edgecolor="black", lw=0.8))
+            disegna_interruttore_cei(ax, x_corrente, y_sbarra_grp, tipo=tipo_int,
+                                     sigla=f"F{indice_linea}", desc=interr,
+                                     cavo=cavo, num_morsetto=str(indice_linea))
 
-    # Cartiglio Professionale in basso a destra
-    cx = x_max - 135
-    ax.add_patch(patches.Rectangle((cx, 5), 130, 32, fill=False, lw=1.2, color="black"))
-    ax.plot([cx, x_max - 5], [26, 26], color="black", lw=0.8)
-    ax.plot([cx, x_max - 5], [15, 15], color="black", lw=0.8)
-    ax.plot([cx + 85, cx + 85], [5, 26], color="black", lw=0.8)
+            # Etichetta utenza in basso
+            ax.text(x_corrente, 41, utenza, fontsize=7.8, fontweight="bold", ha="center", va="top",
+                    bbox=dict(boxstyle="round,pad=0.35", facecolor="#f7f9fc", edgecolor="black", lw=0.8))
 
-    ax.text(cx + 3, 30, f"DITTA: {ditta}", fontsize=8.5, fontweight="bold")
-    ax.text(cx + 3, 19, f"CLIENTE: {cliente}", fontsize=8)
-    ax.text(cx + 3, 9, "OGGETTO: Schema Unifilare Quadro Elettrico", fontsize=7.5)
-    ax.text(cx + 88, 19, f"DATA: {data_oggi}", fontsize=7.5)
-    ax.text(cx + 88, 9, "TAVOLA: 01 / 01", fontsize=7.5, fontweight="bold")
+            x_corrente += passo_x
+            indice_linea += 1
+
+        x_corrente += 10  # Spazio extra tra un gruppo e l'altro
+
+    # Disegna Sbarra Generale in alto
+    ax.plot([min(punti_sbarra_gen), max(punti_sbarra_gen)], [y_sbarra_gen, y_sbarra_gen], color="black", lw=2.2)
+
+    # --- CARTIGLIO TECNICO CEI IN BASSO A DESTRA ---
+    cw = 148
+    ch = 30
+    cx = x_max - 8 - cw
+    cy = 8
+    ax.add_patch(patches.Rectangle((cx, cy), cw, ch, fill=True, facecolor="white", edgecolor="black", lw=1.2))
+    ax.plot([cx, cx + cw], [cy + 20, cy + 20], color="black", lw=0.8)
+    ax.plot([cx, cx + cw], [cy + 10, cy + 10], color="black", lw=0.8)
+    ax.plot([cx + 98, cx + 98], [cy, cy + 20], color="black", lw=0.8)
+
+    # Inserimento Logo Ditta se caricato
+    offset_testo_x = cx + 3
+    if img_logo is not None:
+        img_pil = Image.open(img_logo)
+        img_pil.thumbnail((80, 35))
+        imagebox = OffsetImage(img_pil, zoom=0.55)
+        ab = AnnotationBbox(imagebox, (cx + 15, cy + 25), frameon=False)
+        ax.add_artist(ab)
+        offset_testo_x = cx + 32
+
+    ax.text(offset_testo_x, cy + 25, f"{ditta} - {piva_ditta}", fontsize=8, fontweight="bold", va="center")
+    ax.text(cx + 3, cy + 15, f"CLIENTE: {cliente}", fontsize=7.5, va="center")
+    ax.text(cx + 3, cy + 5, "TAVOLA: Schema Unifilare Quadro (Norma CEI 64-8)", fontsize=7, va="center")
+    ax.text(cx + 101, cy + 15, f"DATA: {data_oggi}", fontsize=7, va="center")
+    ax.text(cx + 101, cy + 5, "FOGLIO: 01 / 01", fontsize=7.5, fontweight="bold", va="center")
 
     plt.tight_layout()
-    fig.savefig("schema_pronto.pdf", format="pdf", bbox_inches="tight")
+    fig.savefig("schema_cei_pronto.pdf", format="pdf", bbox_inches="tight")
     return fig
-
 
 # --- FUNZIONE EXPORT CAD (.DXF) ---
 def crea_dxf(generale, df_linee):
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
-    msp.add_text(f"DITTA: {ditta} - CLIENTE: {cliente}", dxfattribs={"height": 4}).set_placement((10, 190))
-    msp.add_text(f"GENERALE: {generale}", dxfattribs={"height": 3.5}).set_placement((10, 180))
-    msp.add_line((25, 170), (25, 150))
-    larghezza = max(len(df_linee) * 45, 45)
-    msp.add_line((25, 150), (25 + larghezza, 150))
+    msp.add_text(f"DITTA: {ditta} | CLIENTE: {cliente} | {sistema}", dxfattribs={"height": 4}).set_placement((10, 195))
+    msp.add_text(f"DG: {generale}", dxfattribs={"height": 3.5}).set_placement((10, 185))
+    msp.add_line((25, 175), (25, 155))
+    larghezza = max(len(df_linee) * 50, 50)
+    msp.add_line((25, 155), (25 + larghezza, 155))
+
     for i, riga in df_linee.iterrows():
-        x = 35 + i * 45
-        msp.add_line((x, 150), (x, 135))
-        msp.add_lwpolyline([(x - 3, 135), (x + 3, 135), (x + 3, 120), (x - 3, 120), (x - 3, 135)])
-        msp.add_line((x, 120), (x, 95))
-        msp.add_text(f"F{i + 1} {riga['Interruttore']}", dxfattribs={"height": 2.5}).set_placement((x + 4, 126))
-        msp.add_text(str(riga['Cavo']), dxfattribs={"height": 2}).set_placement((x + 4, 105))
-        msp.add_text(str(riga['Utenza']), dxfattribs={"height": 2.5}).set_placement((x - 10, 88))
-    doc.saveas("schema_pronto.dxf")
-
-
-# --- INTERFACCIA UTENTE ---
-col_sx, col_dx = st.columns([1, 1.3])
-
-with col_sx:
-    foto = st.file_uploader("Carica la foto dello schizzo su carta", type=["jpg", "jpeg", "png"])
-    if foto:
-        img = Image.open(foto)
-        st.image(img, caption="Schizzo caricato", use_container_width=True)
-        if st.button("🔍 Analizza Foto con AI", type="primary"):
-            if not api_key:
-                st.error("Inserisci la Chiave API Gemini a sinistra!")
-            else:
-                with st.spinner("Lettura dello schema in corso..."):
-                    client = genai.Client(api_key=api_key)
-                    prompt = """
-                    Analizza questa foto di uno schizzo elettrico. Estrai l'interruttore generale e tutte le linee.
-                    Per ogni linea deduci anche una sezione cavo standard adeguata (es. FG16OR16 3G1.5 per 10A, 3G2.5 per 16A).
-                    Restituisci SOLO un JSON valido così:
-                    {"generale": "MT 32A", "linee": [{"Interruttore": "MTD 16A", "Cavo": "3G2.5", "Utenza": "Prese"}]}
-                    """
-                    risposta = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[img, prompt]
-                    )
-                    pulito = risposta.text.replace("```json", "").replace("```", "").strip()
-                    st.session_state["dati_schema"] = json.loads(pulito)
-
-with col_dx:
-    if "dati_schema" in st.session_state:
-        st.subheader("3. Controlla e modifica i dati letti")
-        gen_mod = st.text_input("Interruttore Generale", st.session_state["dati_schema"].get("generale", "MT 32A"))
-
-        df_iniziale = pd.DataFrame(st.session_state["dati_schema"].get("linee", []))
-        df_modificato = st.data_editor(df_iniziale, num_rows="dynamic", use_container_width=True)
-
-        st.subheader("4. Anteprima Schema Professionale")
-        figura = crea_schema_pdf_e_anteprima(gen_mod, df_modificato)
-        st.pyplot(figura)
-
-        crea_dxf(gen_mod, df_modificato)
-
-        c1, c2 = st.columns(2)
-        with open("schema_pronto.pdf", "rb") as f_pdf:
-            c1.download_button("📄 Scarica PDF Pronto (DiCo)", f_pdf, file_name="schema_elettrico.pdf",
-                               mime="application/pdf", type="primary")
-        with open("schema_pronto.dxf", "rb") as f_dxf:
-            c2.download_button("📐 Scarica File AutoCAD (.dxf)", f_dxf, file_name="schema_elettrico.dxf")
+        x = 35 + i * 50
+        msp.add_line((x, 155), (x, 140))
+        msp.add_lwpolyline([(x-3, 140), (x+3, 140), (x+3, 125), (x-3, 125), (x-3, 140)])
+        msp.add_line((x, 125), (x, 95))
+        msp.add_text(f"[{riga.get('Gruppo', '')}]", dxfattribs={"height": 2}).set_placement((x - 10, 144))
