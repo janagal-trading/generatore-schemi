@@ -203,7 +203,6 @@ def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, 
     ax.text(cx + 3, cy + 15, f"CLIENTE: {cliente}", fontsize=7.5, va="center")
     ax.text(cx + 3, cy + 5, "TAVOLA: Schema Unifilare CEI 64-8 (Supporto Grafico)", fontsize=6.6, va="center")
     ax.text(cx + 105, cy + 15, f"DATA: {data_oggi}", fontsize=7, va="center")
-```python
 def crea_dxf_professionale(generale, df_linee, usa_spd, testo_spd):
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
