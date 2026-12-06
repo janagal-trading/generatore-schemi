@@ -396,3 +396,34 @@ with col_sx:
 
 with col_dx:
     if "dati_schema" in st.session_state:
+        st.subheader("2. Verifica Tabella e Controllo Normativo CEI")
+        gen_mod = st.text_input("Dispositivo Generale (DG)", st.session_state["dati_schema"].get("generale", "MT 32A 2P"))
+
+        df_iniziale = pd.DataFrame(st.session_state["dati_schema"].get("linee", []))
+        if "Lunghezza_m" not in df_iniziale.columns:
+            df_iniziale["Lunghezza_m"] = 15
+        df_modificato = st.data_editor(df_iniziale, num_rows="dynamic", use_container_width=True)
+
+        avvisi_cei, lista_dv = verifica_normativa_cei(df_modificato, sistema)
+        if not avvisi_cei:
+            st.success("✅ Verifiche CEI 64-8 superate: coordinamento cavi e cadute di tensione (< 4%) regolari.")
+        else:
+            for avv in avvisi_cei:
+                st.warning(f"⚠️ {avv}")
+
+        st.subheader("3. Tavola Grafica CEI & Download Documenti")
+        figura = crea_schema_professionale(gen_mod, df_modificato, spd_attivo, sigla_spd, logo_file, lista_dv)
+        st.pyplot(figura)
+
+        crea_dxf_professionale(gen_mod, df_modificato, spd_attivo, sigla_spd)
+        crea_report_tecnico_pdf(gen_mod, df_modificato, spd_attivo, sigla_spd, avvisi_cei, lista_dv)
+
+        c1, c2, c3 = st.columns(3)
+        with open("schema_cei_pronto.pdf", "rb") as f_pdf:
+            c1.download_button("📄 Schema PDF (DiCo)", f_pdf, file_name="schema_elettrico_cei.pdf", mime="application/pdf", type="primary", use_container_width=True)
+        with open("report_tecnico_quadro.pdf", "rb") as f_rep:
+            c2.download_button("📑 Report + Distinta BOM", f_rep, file_name="report_tecnico_cei.pdf", mime="application/pdf", use_container_width=True)
+        with open("schema_cei_pronto.dxf", "rb") as f_dxf:
+            c3.download_button("📐 File AutoCAD (.dxf)", f_dxf, file_name="schema_elettrico_cei.dxf", use_container_width=True)
+
+        st.caption("Nota legale: Questo sistema e uno strumento di supporto grafico e di pre-dimensionamento. La verifica progettuale finale secondo norma CEI 64-8 e la firma della Dichiarazione di Conformita (DM 37/08) restano in capo all'installatore abilitato.")
