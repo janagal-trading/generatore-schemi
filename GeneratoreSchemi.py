@@ -381,7 +381,7 @@ with col_sx:
             else:
                 with st.spinner("Lettura schema in corso..."):
                     client = genai.Client(api_key=api_key)
-                    istruzioni = "Sei un progettista elettrico italiano CEI 64-8. Analizza la foto dello schizzo. Restituisci SOLO JSON puro con 'generale' (es. MT 32A 2P 6kA) e 'linee' (lista con 'Gruppo' es. ID 25A 30mA Tipo A oppure Diretto, 'Interruttore' es. MT 10A 1P+N 4.5kA, 'Cavo' es. 3G1.5 o 3G2.5, 'Lunghezza_m' numero intero stimato es. 15, 'Utenza')."
+                    istruzioni = "Sei un progettista elettrico italiano CEI 64-8. Analizza questa foto. Distingui con attenzione tra MT (solo magnetotermico), ID (differenziale puro) e MTD (magnetotermico differenziale, se vedi il rettangolo Id o toroide). Restituisci SOLO JSON puro con 'generale' (es. MT 32A 2P 6kA) e 'linee' (lista con 'Gruppo' es. ID 25A 30mA Tipo A oppure Diretto se il ramo ha gia un MTD, 'Interruttore' es. MT 10A 1P+N 4.5kA oppure MTD 16A 30mA Tipo A, 'Cavo' es. 3G1.5 o 3G2.5, 'Lunghezza_m' numero intero es. 15, 'Utenza')."
                     risposta = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, istruzioni])
                     testo = risposta.text.strip()
                     st.session_state["dati_schema"] = json.loads(testo[testo.find("{"):testo.rfind("}") + 1])
