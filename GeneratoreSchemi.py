@@ -69,30 +69,52 @@ def verifica_normativa_cei(df_linee, sistema_str):
     return avvisi, risultati_dv
 
 def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo="", num_morsetto="", dv_str=""):
+    # Calata superiore
     ax.plot([x, x], [y_top, y_top - 10], color="black", lw=1.3)
-    ax.plot([x - 4.5, x], [y_top - 10, y_top - 22], color="black", lw=1.6)
+    # Contatto mobile
+    ax.plot([x - 4.8, x], [y_top - 10, y_top - 22], color="black", lw=1.6)
     ax.plot([x - 2, x + 2], [y_top - 10, y_top - 10], color="black", lw=1.3)
 
+    # Crocetta (x) CEI 60617 per interruttori automatici (MT, MTD, DG)
     if tipo in ["MT", "MTD", "DG"]:
-        ax.add_patch(patches.Rectangle((x - 5.5, y_top - 18), 3.2, 4, fill=False, lw=1.1, color="black"))
-        arco = patches.Arc((x - 3.9, y_top - 19.5), 3.2, 3, angle=0, theta1=90, theta2=270, lw=1.1, color="black")
+        ax.plot([x - 1.3, x + 1.3], [y_top - 11.3, y_top - 8.7], color="black", lw=1.2)
+        ax.plot([x - 1.3, x + 1.3], [y_top - 8.7, y_top - 11.3], color="black", lw=1.2)
+
+    # Linea tratteggiata comando sgancio
+    ax.plot([x - 2.4, x - 7.5], [y_top - 16, y_top - 16], color="black", lw=0.9, ls="--")
+
+    # Sganciatore Termico (quadrato) + Magnetico (semicerchio) per MT / MTD / DG
+    if tipo in ["MT", "MTD", "DG"]:
+        ax.plot([x - 7.5, x - 7.5], [y_top - 13, y_top - 23], color="black", lw=1.0)
+        ax.add_patch(patches.Rectangle((x - 10.5, y_top - 17), 3.0, 3.5, fill=False, lw=1.0, color="black"))
+        arco = patches.Arc((x - 7.5, y_top - 20.5), 3.5, 3.2, angle=0, theta1=90, theta2=270, lw=1.0, color="black")
         ax.add_patch(arco)
 
-    if tipo in ["ID", "MTD"]:
-        toroide = patches.Ellipse((x, y_top - 28), width=7, height=3.8, fill=False, lw=1.2, color="black")
-        ax.add_patch(toroide)
-        ax.plot([x - 3.5, x - 6.5], [y_top - 28, y_top - 28], color="black", lw=1, ls="--")
-        ax.plot([x - 6.5, x - 6.5], [y_top - 28, y_top - 16], color="black", lw=1, ls="--")
+    # Blocco Differenziale puro (rettangolo con "Id")
+    if tipo == "ID":
+        ax.plot([x - 7.5, x - 7.5], [y_top - 16, y_top - 25], color="black", lw=0.9, ls="--")
+        ax.plot([x - 7.5, x - 3.8], [y_top - 25, y_top - 25], color="black", lw=0.9, ls="--")
+        ax.add_patch(patches.Rectangle((x - 3.8, y_top - 27.5), 7.6, 4.5, fill=True, facecolor="white", edgecolor="black", lw=1.1, zorder=4))
+        ax.text(x, y_top - 25.3, "Id", fontsize=6.5, fontweight="bold", ha="center", va="center", zorder=5)
 
-    ax.text(x + 3.5, y_top - 14, sigla, fontsize=8, fontweight="bold", va="center")
-    ax.text(x + 3.5, y_top - 20, desc, fontsize=7.0, va="center", color="#222222")
+    # Blocco Magnetotermico Differenziale (Termico + Magnetico + rettangolo "Id")
+    if tipo == "MTD":
+        ax.plot([x - 7.5, x - 7.5], [y_top - 23, y_top - 29], color="black", lw=0.9, ls="--")
+        ax.plot([x - 7.5, x - 3.8], [y_top - 29, y_top - 29], color="black", lw=0.9, ls="--")
+        ax.add_patch(patches.Rectangle((x - 3.8, y_top - 31.5), 7.6, 4.5, fill=True, facecolor="white", edgecolor="black", lw=1.1, zorder=4))
+        ax.text(x, y_top - 29.3, "Id", fontsize=6.5, fontweight="bold", ha="center", va="center", zorder=5)
 
+    # Testi componente a destra
+    ax.text(x + 4.5, y_top - 13, sigla, fontsize=8, fontweight="bold", va="center")
+    ax.text(x + 4.5, y_top - 19, desc, fontsize=6.8, va="center", color="#222222")
+
+    # Linea verso l'utenza e morsetto
     if cavo or num_morsetto:
-        ax.plot([x, x], [y_top - 22, y_top - 58], color="black", lw=1.2)
-        ax.add_patch(patches.Circle((x, y_top - 58), 1.3, fill=True, color="white", ec="black", lw=1.2, zorder=5))
-        ax.text(x - 3, y_top - 58, f"X{num_morsetto}", fontsize=6.5, ha="right", va="center")
+        ax.plot([x, x], [y_top - 22, y_top - 53], color="black", lw=1.2)
+        ax.add_patch(patches.Circle((x, y_top - 53), 1.3, fill=True, color="white", ec="black", lw=1.2, zorder=5))
+        ax.text(x - 2.8, y_top - 53, f"X{num_morsetto}", fontsize=6.5, ha="right", va="center")
         info_cavo = f"{cavo} (dV:{dv_str})" if dv_str else cavo
-        ax.text(x + 2.8, y_top - 41, info_cavo, fontsize=6.4, rotation=90, va="center", color="#333333")
+        ax.text(x + 2.8, y_top - 39, info_cavo, fontsize=6.2, rotation=90, va="center", color="#333333")
 
 def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, lista_dv):
     df = df_linee.copy()
@@ -101,8 +123,9 @@ def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, 
     df["Gruppo"] = df["Gruppo"].fillna("Diretto").replace("", "Diretto")
 
     n_linee = max(len(df), 1)
-    passo_x = 54
-    x_max = max(297, n_linee * passo_x + 95)
+    passo_x = 56
+    x_start_linee = 98 if usa_spd else 60
+    x_max = max(297, x_start_linee + n_linee * passo_x + 45)
     y_max = 210
 
     fig, ax = plt.subplots(figsize=(x_max / 25.4, y_max / 25.4))
@@ -110,32 +133,36 @@ def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, 
     ax.set_ylim(0, y_max)
     ax.axis("off")
 
+    # Squadratura foglio tecnico
     ax.add_patch(patches.Rectangle((6, 6), x_max - 12, y_max - 12, fill=False, lw=1.6, color="black"))
     ax.add_patch(patches.Rectangle((8, 8), x_max - 16, y_max - 16, fill=False, lw=0.6, color="black"))
 
-    x_gen = 36
-    ax.text(x_gen, 193, f"RETE {sistema}\nP. Contr: {potenza}", fontsize=8, fontweight="bold", ha="center", va="top")
-    ax.plot([x_gen, x_gen], [181, 174], color="black", lw=1.6)
+    # Alimentazione e Dispositivo Generale (DG)
+    x_gen = 34
+    ax.text(x_gen, 195, f"RETE {sistema}\nP. Contr: {potenza}", fontsize=7.8, fontweight="bold", ha="center", va="top")
+    ax.plot([x_gen, x_gen], [183, 176], color="black", lw=1.6)
 
-    disegna_interruttore_cei(ax, x_gen, 174, tipo="DG", sigla="DG", desc=generale)
-    ax.plot([x_gen, x_gen], [152, 142], color="black", lw=1.6)
+    disegna_interruttore_cei(ax, x_gen, 176, tipo="DG", sigla="DG", desc=generale)
+    ax.plot([x_gen, x_gen], [154, 144], color="black", lw=1.6)
 
+    # Scaricatore SPD ben distanziato con freccia CEI e terra
     if usa_spd:
-        x_spd = x_gen + 38
-        ax.plot([x_gen, x_spd], [147, 147], color="black", lw=1.2)
-        ax.plot([x_spd, x_spd], [147, 141], color="black", lw=1.2)
-        ax.add_patch(patches.Rectangle((x_spd - 4, 131), 8, 10, fill=False, lw=1.2, color="black"))
-        ax.text(x_spd, 136, "SPD", fontsize=6.5, fontweight="bold", ha="center", va="center")
-        ax.text(x_spd + 5.5, 136, testo_spd, fontsize=6.8, va="center")
-        ax.plot([x_spd, x_spd], [131, 125], color="black", lw=1.2)
-        ax.plot([x_spd - 4, x_spd + 4], [125, 125], color="black", lw=1.3)
-        ax.plot([x_spd - 2.5, x_spd + 2.5], [123.3, 123.3], color="black", lw=1.1)
-        ax.plot([x_spd - 1, x_spd + 1], [121.6, 121.6], color="black", lw=1)
+        x_spd = 66
+        ax.plot([x_gen, x_spd], [148, 148], color="black", lw=1.2)
+        ax.plot([x_spd, x_spd], [148, 141], color="black", lw=1.2)
+        ax.add_patch(patches.Rectangle((x_spd - 4, 129), 8, 12, fill=True, facecolor="white", edgecolor="black", lw=1.2))
+        ax.annotate("", xy=(x_spd, 130.5), xytext=(x_spd, 139.5), arrowprops=dict(arrowstyle="->", lw=1.2, color="black"))
+        ax.text(x_spd + 5.5, 136, f"SPD\n{testo_spd}", fontsize=6.4, va="center")
+        ax.plot([x_spd, x_spd], [129, 123], color="black", lw=1.2)
+        ax.plot([x_spd - 4, x_spd + 4], [123, 123], color="black", lw=1.3)
+        ax.plot([x_spd - 2.5, x_spd + 2.5], [121.3, 121.3], color="black", lw=1.1)
+        ax.plot([x_spd - 1, x_spd + 1], [119.6, 119.6], color="black", lw=1.0)
 
+    # Gruppi Differenziali e Linee
     gruppi_ordinati = list(dict.fromkeys(df["Gruppo"].tolist()))
-    x_corrente = 52
-    y_sbarra_gen = 142
-    y_sbarra_grp = 106
+    x_corrente = x_start_linee
+    y_sbarra_gen = 144
+    y_sbarra_grp = 109
     punti_sbarra_gen = [x_gen]
     indice_linea = 1
 
@@ -171,39 +198,40 @@ def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, 
                                      sigla=f"F{indice_linea}", desc=interr,
                                      cavo=cavo, num_morsetto=str(indice_linea), dv_str=dv_val)
 
-            ax.text(x_corrente, 41, utenza, fontsize=7.8, fontweight="bold", ha="center", va="top",
+            ax.text(x_corrente, 50, utenza, fontsize=7.6, fontweight="bold", ha="center", va="top",
                     bbox=dict(boxstyle="round,pad=0.35", facecolor="#f7f9fc", edgecolor="black", lw=0.8))
 
             x_corrente += passo_x
             indice_linea += 1
 
-        x_corrente += 10
+        x_corrente += 12
 
     ax.plot([min(punti_sbarra_gen), max(punti_sbarra_gen)], [y_sbarra_gen, y_sbarra_gen], color="black", lw=2.2)
 
+    # Cartiglio Tecnico CEI in basso a destra
     cw = 152
-    ch = 30
+    ch = 28
     cx = x_max - 8 - cw
     cy = 8
     ax.add_patch(patches.Rectangle((cx, cy), cw, ch, fill=True, facecolor="white", edgecolor="black", lw=1.2))
-    ax.plot([cx, cx + cw], [cy + 20, cy + 20], color="black", lw=0.8)
-    ax.plot([cx, cx + cw], [cy + 10, cy + 10], color="black", lw=0.8)
-    ax.plot([cx + 102, cx + 102], [cy, cy + 20], color="black", lw=0.8)
+    ax.plot([cx, cx + cw], [cy + 19, cy + 19], color="black", lw=0.8)
+    ax.plot([cx, cx + cw], [cy + 9.5, cy + 9.5], color="black", lw=0.8)
+    ax.plot([cx + 102, cx + 102], [cy, cy + 19], color="black", lw=0.8)
 
     offset_testo_x = cx + 3
     if img_logo is not None:
         img_pil = Image.open(img_logo)
         img_pil.thumbnail((80, 35))
         imagebox = OffsetImage(img_pil, zoom=0.55)
-        ab = AnnotationBbox(imagebox, (cx + 15, cy + 25), frameon=False)
+        ab = AnnotationBbox(imagebox, (cx + 15, cy + 23.5), frameon=False)
         ax.add_artist(ab)
         offset_testo_x = cx + 32
 
-    ax.text(offset_testo_x, cy + 25, f"{ditta} - {piva_ditta}", fontsize=8, fontweight="bold", va="center")
-    ax.text(cx + 3, cy + 15, f"CLIENTE: {cliente}", fontsize=7.5, va="center")
-    ax.text(cx + 3, cy + 5, "TAVOLA: Schema Unifilare CEI 64-8 (Supporto Grafico)", fontsize=6.6, va="center")
-    ax.text(cx + 105, cy + 15, f"DATA: {data_oggi}", fontsize=7, va="center")
-    ax.text(cx + 105, cy + 5, "FOGLIO: 01 / 01", fontsize=7.5, fontweight="bold", va="center")
+    ax.text(offset_testo_x, cy + 23.5, f"{ditta} - {piva_ditta}", fontsize=8, fontweight="bold", va="center")
+    ax.text(cx + 3, cy + 14.2, f"CLIENTE: {cliente}", fontsize=7.5, va="center")
+    ax.text(cx + 3, cy + 4.8, "TAVOLA: Schema Unifilare CEI 64-8 (Supporto Grafico)", fontsize=6.6, va="center")
+    ax.text(cx + 105, cy + 14.2, f"DATA: {data_oggi}", fontsize=7, va="center")
+    ax.text(cx + 105, cy + 4.8, "FOGLIO: 01 / 01", fontsize=7.5, fontweight="bold", va="center")
     plt.tight_layout()
     fig.savefig("schema_cei_pronto.pdf", format="pdf", bbox_inches="tight")
     return fig
