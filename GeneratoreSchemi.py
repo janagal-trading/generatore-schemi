@@ -118,7 +118,120 @@ def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo=""
         ax.text(x - 2.8, y_top - 53, f"X{num_morsetto}", fontsize=6.5, ha="right", va="center")
         info_cavo = f"{cavo} (dV:{dv_str})" if dv_str else cavo
         ax.text(x + 2.8, y_top - 39, info_cavo, fontsize=6.2, rotation=90, va="center", color="#333333")
+def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, lista_dv):
+    df = df_linee.copy()
+    if "Gruppo" not in df.columns:
+        df["Gruppo"] = "ID 25A 30mA Tipo A"
+    df["Gruppo"] = df["Gruppo"].fillna("Diretto").replace("", "Diretto")
 
+    n_linee = max(len(df), 1)
+    passo_x = 56
+    x_start_linee = 98 if usa_spd else 60
+    x_max = max(297, x_start_linee + n_linee * passo_x + 45)
+    y_max = 210
+
+    fig, ax = plt.subplots(figsize=(x_max / 25.4, y_max / 25.4))
+    ax.set_xlim(0, x_max)
+    ax.set_ylim(0, y_max)
+    ax.axis("off")
+
+    ax.add_patch(patches.Rectangle((6, 6), x_max - 12, y_max - 12, fill=False, lw=1.6, color="black"))
+    ax.add_patch(patches.Rectangle((8, 8), x_max - 16, y_max - 16, fill=False, lw=0.6, color="black"))
+
+    x_gen = 34
+    ax.text(x_gen, 195, f"RETE {sistema}\nP. Contr: {potenza}", fontsize=7.8, fontweight="bold", ha="center", va="top")
+    ax.plot([x_gen, x_gen], [183, 176], color="black", lw=1.6)
+
+    disegna_interruttore_cei(ax, x_gen, 176, tipo="DG", sigla="DG", desc=generale)
+    ax.plot([x_gen, x_gen], [154, 144], color="black", lw=1.6)
+
+    if usa_spd:
+        x_spd = 66
+        ax.plot([x_gen, x_spd], [148, 148], color="black", lw=1.2)
+        ax.plot([x_spd, x_spd], [148, 141], color="black", lw=1.2)
+        ax.add_patch(patches.Rectangle((x_spd - 4, 129), 8, 12, fill=True, facecolor="white", edgecolor="black", lw=1.2))
+        ax.annotate("", xy=(x_spd, 130.5), xytext=(x_spd, 139.5), arrowprops=dict(arrowstyle="->", lw=1.2, color="black"))
+        ax.text(x_spd + 5.5, 136, f"SPD\n{testo_spd}", fontsize=6.4, va="center")
+        ax.plot([x_spd, x_spd], [129, 123], color="black", lw=1.2)
+        ax.plot([x_spd - 4, x_spd + 4], [123, 123], color="black", lw=1.3)
+        ax.plot([x_spd - 2.5, x_spd + 2.5], [121.3, 121.3], color="black", lw=1.1)
+        ax.plot([x_spd - 1, x_spd + 1], [119.6, 119.6], color="black", lw=1.0)
+
+    gruppi_ordinati = list(dict.fromkeys(df["Gruppo"].tolist()))
+    x_corrente = x_start_linee
+    y_sbarra_gen = 144
+    y_sbarra_grp = 109
+    punti_sbarra_gen = [x_gen]
+    indice_linea = 1
+
+    for idx_g, nome_gruppo in enumerate(gruppi_ordinati):
+        sotto_df = df[df["Gruppo"] == nome_gruppo]
+        n_sub = len(sotto_df)
+        x_inizio_grp = x_corrente
+        x_fine_grp = x_corrente + (n_sub - 1) * passo_x
+        x_centro_grp = (x_inizio_grp + x_fine_grp) / 2
+
+        punti_sbarra_gen.append(x_centro_grp)
+
+        if nome_gruppo.strip().lower() != "diretto":
+            disegna_interruttore_cei(ax, x_centro_grp, y_sbarra_gen, tipo="ID",
+                                     sigla=f"ID{idx_g+1}", desc=nome_gruppo)
+            ax.plot([x_centro_grp, x_centro_grp], [y_sbarra_gen - 22, y_sbarra_grp], color="black", lw=1.4)
+            if n_sub > 1:
+                ax.plot([x_inizio_grp, x_fine_grp], [y_sbarra_grp, y_sbarra_grp], color="black", lw=2)
+        else:
+            for k in range(n_sub):
+                xk = x_inizio_grp + k * passo_x
+                ax.plot([xk, xk], [y_sbarra_gen, y_sbarra_grp], color="black", lw=1.2)
+                punti_sbarra_gen.append(xk)
+
+        for _, riga in sotto_df.iterrows():
+            interr = str(riga.get("Interruttore", "MT 16A"))
+            cavo = str(riga.get("Cavo", "3G2.5"))
+            utenza = str(riga.get("Utenza", f"Linea {indice_linea}"))
+            dv_val = lista_dv[indice_linea - 1] if indice_linea - 1 < len(lista_dv) else ""
+            tipo_int = "MTD" if ("MTD" in interr.upper() or "DIFF" in interr.upper()) else "MT"
+
+            disegna_interruttore_cei(ax, x_corrente, y_sbarra_grp, tipo=tipo_int,
+                                     sigla=f"F{indice_linea}", desc=interr,
+                                     cavo=cavo, num_morsetto=str(indice_linea), dv_str=dv_val)
+
+            ax.text(x_corrente, 50, utenza, fontsize=7.6, fontweight="bold", ha="center", va="top",
+                    bbox=dict(boxstyle="round,pad=0.35", facecolor="#f7f9fc", edgecolor="black", lw=0.8))
+
+            x_corrente += passo_x
+            indice_linea += 1
+
+        x_corrente += 12
+
+    ax.plot([min(punti_sbarra_gen), max(punti_sbarra_gen)], [y_sbarra_gen, y_sbarra_gen], color="black", lw=2.2)
+
+    cw = 152
+    ch = 28
+    cx = x_max - 8 - cw
+    cy = 8
+    ax.add_patch(patches.Rectangle((cx, cy), cw, ch, fill=True, facecolor="white", edgecolor="black", lw=1.2))
+    ax.plot([cx, cx + cw], [cy + 19, cy + 19], color="black", lw=0.8)
+    ax.plot([cx, cx + cw], [cy + 9.5, cy + 9.5], color="black", lw=0.8)
+    ax.plot([cx + 102, cx + 102], [cy, cy + 19], color="black", lw=0.8)
+
+    offset_testo_x = cx + 3
+    if img_logo is not None:
+        img_pil = Image.open(img_logo)
+        img_pil.thumbnail((80, 35))
+        imagebox = OffsetImage(img_pil, zoom=0.55)
+        ab = AnnotationBbox(imagebox, (cx + 15, cy + 23.5), frameon=False)
+        ax.add_artist(ab)
+        offset_testo_x = cx + 32
+
+    ax.text(offset_testo_x, cy + 23.5, f"{ditta} - {piva_ditta}", fontsize=8, fontweight="bold", va="center")
+    ax.text(cx + 3, cy + 14.2, f"CLIENTE: {cliente}", fontsize=7.5, va="center")
+    ax.text(cx + 3, cy + 4.8, "TAVOLA: Schema Unifilare CEI 64-8 (Supporto Grafico)", fontsize=6.6, va="center")
+    ax.text(cx + 105, cy + 14.2, f"DATA: {data_oggi}", fontsize=7, va="center")
+    ax.text(cx + 105, cy + 4.8, "FOGLIO: 01 / 01", fontsize=7.5, fontweight="bold", va="center")
+    plt.tight_layout()
+    fig.savefig("schema_cei_pronto.pdf", format="pdf", bbox_inches="tight")
+    return fig
 def crea_dxf_professionale(generale, df_linee, usa_spd, testo_spd):
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
