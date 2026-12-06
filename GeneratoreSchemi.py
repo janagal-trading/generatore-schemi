@@ -68,13 +68,14 @@ def verifica_normativa_cei(df_linee, sistema_str):
 
     return avvisi, risultati_dv
 def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo="", num_morsetto="", dv_str=""):
-    # Calata superiore
+    # Calata superiore su filo unico (standard ACCA / Electro Graphics)
     ax.plot([x, x], [y_top, y_top - 10], color="black", lw=1.3)
+
     # Contatto mobile inclinato a sinistra
     ax.plot([x - 4.8, x], [y_top - 10, y_top - 22], color="black", lw=1.6)
-    ax.plot([x - 2, x + 2], [y_top - 10, y_top - 10], color="black", lw=1.3)
+    ax.plot([x - 2.2, x + 2.2], [y_top - 10, y_top - 10], color="black", lw=1.2)
 
-    # Crocetta (x) CEI 60617 sul contatto fisso per interruttori automatici (MT, MTD, DG)
+    # Crocetta (x) sul contatto fisso per interruttori automatici (MT, MTD, DG)
     if tipo in ["MT", "MTD", "DG"]:
         ax.plot([x - 1.3, x + 1.3], [y_top - 11.3, y_top - 8.7], color="black", lw=1.2)
         ax.plot([x - 1.3, x + 1.3], [y_top - 8.7, y_top - 11.3], color="black", lw=1.2)
@@ -82,42 +83,43 @@ def disegna_interruttore_cei(ax, x, y_top, tipo="MT", sigla="", desc="", cavo=""
     # Linea tratteggiata orizzontale dal centro del contatto mobile verso sinistra
     ax.plot([x - 2.4, x - 7.5], [y_top - 16, y_top - 16], color="black", lw=0.9, ls="--")
 
-    # Caso 1: Solo Magnetotermico (MT / DG) -> Termico + Magnetico a sinistra
+    # 1. Magnetotermico (MT / DG): Termico + Magnetico impilati a sinistra
     if tipo in ["MT", "DG"]:
-        ax.plot([x - 7.5, x - 7.5], [y_top - 12, y_top - 22], color="black", lw=1.0)
-        ax.add_patch(patches.Rectangle((x - 10.5, y_top - 16), 3.0, 3.5, fill=False, lw=1.0, color="black"))
-        arco = patches.Arc((x - 7.5, y_top - 19.5), 3.5, 3.2, angle=0, theta1=90, theta2=270, lw=1.0, color="black")
+        ax.plot([x - 7.5, x - 7.5], [y_top - 11.5, y_top - 21.5], color="black", lw=1.0)
+        ax.add_patch(patches.Rectangle((x - 10.7, y_top - 15.5), 3.2, 3.6, fill=True, facecolor="white", edgecolor="black", lw=1.0))
+        arco = patches.Arc((x - 7.5, y_top - 19.0), 3.6, 3.4, angle=0, theta1=90, theta2=270, lw=1.0, color="black")
         ax.add_patch(arco)
 
-    # Caso 2: Differenziale Puro (ID) -> Rettangolo "Id" a sinistra collegato al tratteggio (filo sotto libero!)
+    # 2. Differenziale Puro (ID): Rettangolo "Id" a sinistra collegato dal tratteggio
     elif tipo == "ID":
-        ax.add_patch(patches.Rectangle((x - 14.5, y_top - 18.2), 7.0, 4.4, fill=True, facecolor="white", edgecolor="black", lw=1.0))
-        ax.text(x - 11.0, y_top - 16.0, "Id", fontsize=6.5, fontweight="bold", ha="center", va="center")
+        ax.add_patch(patches.Rectangle((x - 14.2, y_top - 18.2), 6.7, 4.4, fill=True, facecolor="white", edgecolor="black", lw=1.0))
+        ax.text(x - 10.85, y_top - 16.0, "Id", fontsize=6.5, fontweight="bold", ha="center", va="center")
 
-    # Caso 3: Magnetotermico Differenziale (MTD) -> Termico + Magnetico + Rettangolo "Id" impilati a sinistra
+    # 3. Magnetotermico Differenziale (MTD): Termico + Magnetico + Rettangolo "Id" impilati a sinistra (identico a foto ACCA)
     elif tipo == "MTD":
-        ax.plot([x - 7.5, x - 7.5], [y_top - 10, y_top - 22], color="black", lw=1.0)
-        ax.add_patch(patches.Rectangle((x - 10.5, y_top - 14), 3.0, 3.2, fill=False, lw=1.0, color="black"))
-        arco = patches.Arc((x - 7.5, y_top - 17.2), 3.5, 3.0, angle=0, theta1=90, theta2=270, lw=1.0, color="black")
+        ax.plot([x - 7.5, x - 7.5], [y_top - 10.5, y_top - 25.0], color="black", lw=1.0)
+        ax.add_patch(patches.Rectangle((x - 10.7, y_top - 14.2), 3.2, 3.4, fill=True, facecolor="white", edgecolor="black", lw=1.0))
+        arco = patches.Arc((x - 7.5, y_top - 17.5), 3.5, 3.2, angle=0, theta1=90, theta2=270, lw=1.0, color="black")
         ax.add_patch(arco)
-        ax.add_patch(patches.Rectangle((x - 14.5, y_top - 23.2), 7.0, 4.2, fill=True, facecolor="white", edgecolor="black", lw=1.0))
-        ax.text(x - 11.0, y_top - 21.1, "Id", fontsize=6.2, fontweight="bold", ha="center", va="center")
-
-    # Due trattini obliqui sul filo per indicare multipolare (1P+N / 2P)
-    ax.plot([x - 1.5, x + 1.5], [y_top - 4.5, y_top - 6.0], color="black", lw=0.9)
-    ax.plot([x - 1.5, x + 1.5], [y_top - 6.5, y_top - 8.0], color="black", lw=0.9)
+        ax.add_patch(patches.Rectangle((x - 14.2, y_top - 25.2), 6.7, 4.2, fill=True, facecolor="white", edgecolor="black", lw=1.0))
+        ax.text(x - 10.85, y_top - 23.1, "Id", fontsize=6.2, fontweight="bold", ha="center", va="center")
 
     # Testi componente a destra
-    ax.text(x + 4.5, y_top - 13, sigla, fontsize=8, fontweight="bold", va="center")
-    ax.text(x + 4.5, y_top - 19, desc, fontsize=6.8, va="center", color="#222222")
+    ax.text(x + 4.2, y_top - 13, sigla, fontsize=8, fontweight="bold", va="center")
+    ax.text(x + 4.2, y_top - 19, desc, fontsize=6.6, va="center", color="#222222")
 
-    # Linea verso l'utenza e morsetto
+    # Linea verso l'utenza con trattini numero conduttori (///) + morsetto + freccia uscita
     if cavo or num_morsetto:
         ax.plot([x, x], [y_top - 22, y_top - 53], color="black", lw=1.2)
+        # 3 trattini obliqui conduttori (Fase, Neutro, Terra) in basso come Electro Graphics
+        for dy in (42, 44, 46):
+            ax.plot([x - 1.6, x + 1.6], [y_top - dy - 0.8, y_top - dy + 0.8], color="black", lw=0.85)
+        # Morsetto uscita
         ax.add_patch(patches.Circle((x, y_top - 53), 1.3, fill=True, color="white", ec="black", lw=1.2, zorder=5))
         ax.text(x - 2.8, y_top - 53, f"X{num_morsetto}", fontsize=6.5, ha="right", va="center")
         info_cavo = f"{cavo} (dV:{dv_str})" if dv_str else cavo
-        ax.text(x + 2.8, y_top - 39, info_cavo, fontsize=6.2, rotation=90, va="center", color="#333333")
+        ax.text(x + 2.8, y_top - 36, info_cavo, fontsize=6.0, rotation=90, va="center", color="#333333")
+
 def crea_schema_professionale(generale, df_linee, usa_spd, testo_spd, img_logo, lista_dv):
     df = df_linee.copy()
     if "Gruppo" not in df.columns:
